@@ -13,11 +13,12 @@ import {
 } from '../lib/roster'
 import { formatPhoneInput, normalizeAllergies, normalizePhone } from '../lib/phone'
 import { supabase } from '../lib/supabase'
+import { AvatarPanel } from './AvatarPanel'
 import { ChangePasswordPanel } from './ChangePasswordPanel'
 import { setupErrorField, validatePrivate, type PrivateErrors, type PrivateValues } from '../lib/validate'
 import { useLoad } from '../lib/useLoad'
 
-type OwnRow = { callsign: string | null; display_name: string | null; role_note: string | null; bio: string | null }
+type OwnRow = { callsign: string | null; display_name: string | null; role_note: string | null; bio: string | null; avatar_path: string | null }
 type PrivateRow = {
   legal_name: string
   dob: string
@@ -43,7 +44,7 @@ export default function Me() {
   const { session, tierName } = useAuth()
   const uid = session?.user.id
   const own = useLoad<OwnRow | null>(async () => {
-    const { data, error } = await supabase!.from('profiles').select('callsign,display_name,role_note,bio').eq('id', uid!).maybeSingle()
+    const { data, error } = await supabase!.from('profiles').select('callsign,display_name,role_note,bio,avatar_path').eq('id', uid!).maybeSingle()
     if (error) throw new Error('me')
     return data as OwnRow | null
   }, [uid])
@@ -93,6 +94,16 @@ export default function Me() {
         My profile
       </h1>
       <div className="odz-stack">
+        {uid && own.data && (
+          <AvatarPanel
+            profileId={uid}
+            callsign={own.data.callsign ?? 'Me'}
+            avatarPath={own.data.avatar_path}
+            isOwn
+            canRemoveOther={false}
+            onChange={() => void own.reload()}
+          />
+        )}
         <Panel title="Team-visible" action={<Chip variant="plain">{own.data?.callsign ?? ''}</Chip>}>
           <p className="odz-muted" style={{ marginBottom: '1rem' }}>
             Other members see these. Tier{tierName ? ` (${tierName})` : ''} and callsign are set by Command.
