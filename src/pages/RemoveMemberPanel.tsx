@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router'
 import { Chip, ConfirmAction, Panel, Textarea } from '../components'
 import { counter } from '../lib/roster'
 import { REASON_MAX, removalBlock, removalMessage, validateReason, type RemovalTarget } from '../lib/removal'
+import { sweepRemovedAvatars } from '../lib/avatar'
 import { supabase } from '../lib/supabase'
+import { avatarCache } from '../lib/useAvatarUrls'
 
 type Props = {
   callsign: string
@@ -32,6 +34,9 @@ export function RemoveMemberPanel({ callsign, target, selfId, approvedAdmins }: 
       setError(removalMessage(err))
       return
     }
+    // The database trigger has already cleared their picture from the profile; delete the stored
+    // object now (Storage API). A failure here does not undo the removal: it stays queued for the next sweep.
+    await sweepRemovedAvatars(supabase, avatarCache()!)
     void navigate('/roster', { replace: true })
   }
 
