@@ -8,7 +8,9 @@ import { createSignedUrlCache, removeObjects, uploadObject, type SignedUrlCache 
  */
 
 export const AVATAR_BUCKET = 'avatars'
-/** The largest file a member may pick, and the bucket's own cap on what is stored. */
+/** The largest file a member may pick: camera photos are several MB, and the client shrinks them before upload. */
+export const MAX_AVATAR_PICK_BYTES = 10 * 1024 * 1024
+/** The bucket's own cap on what is stored (the 512px picture after resizing). */
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 export const AVATAR_MAX_PX = 512
 export const AVATAR_ACCEPT = 'image/jpeg,image/png,image/webp'
@@ -30,7 +32,7 @@ export type AvatarCheck = { ok: true; mime: AvatarMime } | { ok: false; reason: 
 /** `head` is the first few bytes of the file. */
 export function validateAvatarFile(file: { size: number }, head: Uint8Array): AvatarCheck {
   if (file.size <= 0) return { ok: false, reason: 'That file is empty.' }
-  if (file.size > MAX_AVATAR_BYTES) return { ok: false, reason: 'Pictures can be at most 2 MB.' }
+  if (file.size > MAX_AVATAR_PICK_BYTES) return { ok: false, reason: 'Pictures can be at most 10 MB.' }
   const mime = sniffImage(head)
   if (!mime) return { ok: false, reason: 'Use a JPEG, PNG or WebP picture.' }
   return { ok: true, mime }
@@ -95,7 +97,7 @@ export async function saveAvatar(
   image: { blob: Blob; mime: AvatarMime },
   uuid: string,
 ): Promise<AvatarResult> {
-  if (image.blob.size > MAX_AVATAR_BYTES) return { ok: false, reason: 'Pictures can be at most 2 MB.' }
+  if (image.blob.size > MAX_AVATAR_BYTES) return { ok: false, reason: 'That picture is still over 2 MB after resizing. Try a simpler one.' }
   const path = avatarPath(profileId, uuid, image.mime)
   if (!(await uploadObject(client, AVATAR_BUCKET, path, image.blob, image.mime))) {
     return { ok: false, reason: 'Could not upload the picture. Try again.' }

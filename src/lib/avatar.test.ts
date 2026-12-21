@@ -3,6 +3,7 @@ import {
   avatarPath,
   cropPlan,
   MAX_AVATAR_BYTES,
+  MAX_AVATAR_PICK_BYTES,
   removeAvatar,
   saveAvatar,
   sniffImage,
@@ -32,8 +33,9 @@ describe('type check by the file own bytes', () => {
   })
   it('validates size and type with a clear reason', () => {
     expect(validateAvatarFile({ size: 1000 }, PNG)).toEqual({ ok: true, mime: 'image/png' })
-    expect(validateAvatarFile({ size: MAX_AVATAR_BYTES }, JPEG).ok).toBe(true)
-    expect(validateAvatarFile({ size: MAX_AVATAR_BYTES + 1 }, JPEG)).toEqual({ ok: false, reason: 'Pictures can be at most 2 MB.' })
+    expect(validateAvatarFile({ size: MAX_AVATAR_BYTES + 1 }, JPEG).ok).toBe(true) // a 3 MB camera photo is fine to pick
+    expect(validateAvatarFile({ size: MAX_AVATAR_PICK_BYTES }, JPEG).ok).toBe(true)
+    expect(validateAvatarFile({ size: MAX_AVATAR_PICK_BYTES + 1 }, JPEG)).toEqual({ ok: false, reason: 'Pictures can be at most 10 MB.' })
     expect(validateAvatarFile({ size: 0 }, JPEG)).toEqual({ ok: false, reason: 'That file is empty.' })
     expect(validateAvatarFile({ size: 10 }, new TextEncoder().encode('MZ......'))).toEqual({ ok: false, reason: 'Use a JPEG, PNG or WebP picture.' })
   })
@@ -104,10 +106,10 @@ describe('save (upload and replace)', () => {
     expect((await saveAvatar(f.client, f.cache, UID, image, UUID)).ok).toBe(false)
     expect(f.rpc).not.toHaveBeenCalled()
   })
-  it('refuses an oversize result before sending anything', async () => {
+  it('refuses a result still over 2 MB after resizing, before sending anything', async () => {
     const f = fake()
     const big = { blob: new Blob([new Uint8Array(MAX_AVATAR_BYTES + 1)]), mime: 'image/webp' as const }
-    expect((await saveAvatar(f.client, f.cache, UID, big, UUID)).ok).toBe(false)
+    expect(await saveAvatar(f.client, f.cache, UID, big, UUID)).toEqual({ ok: false, reason: 'That picture is still over 2 MB after resizing. Try a simpler one.' })
     expect(f.upload).not.toHaveBeenCalled()
   })
 })

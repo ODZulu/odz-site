@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { admin, asUser, cleanup, hasBackend, resetInviteAttempts, seedUser, type SeededUser } from './helpers/backend'
@@ -50,6 +51,21 @@ function makePng(w: number, h: number, [r, g, b]: [number, number, number]): Buf
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
     chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+/** A noise PNG (incompressible, so about w*h*3 bytes): a stand-in for a big camera photo. */
+function makeNoisePng(w: number, h: number): Buffer {
+  const raw = Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), randomBytes(w * 3)])))
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw, { level: 0 })),
     chunk('IEND', Buffer.alloc(0)),
   ])
 }
@@ -119,6 +135,22 @@ test('a member uploads, replaces and removes their picture; the old object is de
   await expect(page.locator('.odz-avatar--lg img')).toHaveCount(0)
 })
 
+test('a 3 MB camera-sized picture is accepted, and what is stored is a small 512px square', async ({ page }) => {
+  const me = await seedUser('member', 'av-camera')
+  await signIn(page, me)
+  await page.goto('/me')
+  const photo = makeNoisePng(1000, 1000)
+  expect(photo.length).toBeGreaterThan(2 * 1024 * 1024)
+  expect(photo.length).toBeLessThan(10 * 1024 * 1024)
+  await chooseFile(page, { name: 'e2e-camera.png', mimeType: 'image/png', buffer: photo })
+  await expect(page.getByRole('status').filter({ hasText: 'Picture saved.' })).toBeVisible()
+  const files = (await admin().storage.from('avatars').list(me.id)).data ?? []
+  expect(files).toHaveLength(1)
+  expect(files[0]!.metadata?.size as number).toBeLessThanOrEqual(2 * 1024 * 1024)
+  const img = page.locator('.odz-avatar--lg img')
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(512)
+})
+
 test('a wrong type or an oversize file shows a clear error and stores nothing', async ({ page }) => {
   const me = await seedUser('member', 'av-bad')
   await signIn(page, me)
@@ -128,9 +160,9 @@ test('a wrong type or an oversize file shows a clear error and stores nothing', 
   await expect(page.getByRole('alert').filter({ hasText: 'Use a JPEG, PNG or WebP picture.' })).toBeVisible()
   await chooseFile(page, { name: 'e2e-anim.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a......') })
   await expect(page.getByRole('alert').filter({ hasText: 'Use a JPEG, PNG or WebP picture.' })).toBeVisible()
-  const big = Buffer.concat([RED, Buffer.alloc(2 * 1024 * 1024)])
+  const big = Buffer.concat([RED, Buffer.alloc(10 * 1024 * 1024)])
   await chooseFile(page, { name: 'e2e-big.png', mimeType: 'image/png', buffer: big })
-  await expect(page.getByRole('alert').filter({ hasText: 'Pictures can be at most 2 MB.' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Pictures can be at most 10 MB.' })).toBeVisible()
 
   expect(await stored(me.id)).toEqual([])
   expect(await profilePath(me.id)).toBeNull()
@@ -244,4 +276,29 @@ test('the picture panel fits a 360px phone', async ({ page }) => {
   await page.goto('/me')
   await expect(page.getByRole('button', { name: 'Upload picture' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('a retired member can take their picture down but is offered no upload', async ({ page }) => {
+  const me = await seedUser('member', 'av-ret')
+  const path = `${me.id}/dddddddd-dddd-4ddd-8ddd-dddddddddddd.png`
+  expect((await admin().storage.from('avatars').upload(path, BLUE, { contentType: 'image/png' })).error).toBeNull()
+  await admin().from('profiles').update({ avatar_path: path }).eq('id', me.id)
+  expect((await admin().from('profiles').update({ status: 'retired' }).eq('id', me.id)).error).toBeNull()
+
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(me.email)
+  await page.getByLabel('Password').fill(me.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/retired$/)
+  await expect(page.locator('.odz-avatar--lg img')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Upload picture|Replace picture/ })).toHaveCount(0)
+  await expect(page.getByLabel('Choose a picture')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove picture' }).click()
+  await expect(page.locator('.odz-avatar--lg')).toHaveCount(0)
+  await expect.poll(() => profilePath(me.id)).toBeNull()
+  expect(await stored(me.id)).toEqual([])
+
+  // The API still refuses an upload for a retired account.
+  const c = await asUser(me.email, me.password)
+  expect((await c.rpc('set_own_avatar', { p_path: `${me.id}/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee.png` })).error).toBeTruthy()
 })

@@ -12,8 +12,9 @@ declare
   v_mem  uuid := '00000000-0000-0000-0000-0000000000b1';
   v_mem2 uuid := '00000000-0000-0000-0000-0000000000b2';
   v_pend uuid := '00000000-0000-0000-0000-0000000000d1';
+  v_ret  uuid := '00000000-0000-0000-0000-0000000000e1';
   t_cmd uuid; t_og uuid; t_mem uuid; t_recruit uuid;
-  p_mem  text; p_mem_new text; p_mem2 text; p_pend text; p_old text;
+  p_mem  text; p_mem_new text; p_mem2 text; p_pend text; p_old text; p_ret text;
   n integer;
   s_ok boolean := to_regclass('storage.objects') is not null;
 begin
@@ -23,20 +24,23 @@ begin
   select id into t_recruit from public.tiers where name = 'Recruit';
 
   insert into public.invites (code, tier_id)
-  select 'avfake00000000' || g, t_recruit from generate_series(10, 14) g;
+  select 'avfake00000000' || g, t_recruit from generate_series(10, 15) g;
   insert into auth.users (id, email, aud, role, raw_user_meta_data) values
     (v_adm,  'adm@example.invalid',  'authenticated', 'authenticated', '{"invite_code":"avfake0000000010"}'),
     (v_cmd,  'cmd@example.invalid',  'authenticated', 'authenticated', '{"invite_code":"avfake0000000011"}'),
     (v_mem,  'mem@example.invalid',  'authenticated', 'authenticated', '{"invite_code":"avfake0000000012"}'),
     (v_mem2, 'mem2@example.invalid', 'authenticated', 'authenticated', '{"invite_code":"avfake0000000013"}'),
-    (v_pend, 'pend@example.invalid', 'authenticated', 'authenticated', '{"invite_code":"avfake0000000014"}');
+    (v_pend, 'pend@example.invalid', 'authenticated', 'authenticated', '{"invite_code":"avfake0000000014"}'),
+    (v_ret,  'ret@example.invalid',  'authenticated', 'authenticated', '{"invite_code":"avfake0000000015"}');
   update public.profiles set status = 'approved', is_admin = true, setup_complete = true, callsign = 'Fake-Adm' where id = v_adm;
   update public.profiles set status = 'approved', tier_id = t_og, setup_complete = true, callsign = 'Fake-Cmd' where id = v_cmd;
   update public.profiles set tier_id = t_cmd where id = v_cmd;
   update public.profiles set status = 'approved', tier_id = t_mem, setup_complete = true, callsign = 'Fake-Mem' where id = v_mem;
   update public.profiles set status = 'approved', tier_id = t_mem, setup_complete = true, callsign = 'Fake-Mem2' where id = v_mem2;
   update public.profiles set callsign = 'Fake-Pend' where id = v_pend;
+  update public.profiles set status = 'approved', tier_id = t_mem, setup_complete = true, callsign = 'Fake-Ret' where id = v_ret;
 
+  p_ret     := v_ret  || '/55555555-5555-4555-8555-555555555555.webp';
   p_mem     := v_mem  || '/11111111-1111-4111-8111-111111111111.webp';
   p_mem_new := v_mem  || '/22222222-2222-4222-8222-222222222222.jpg';
   p_mem2    := v_mem2 || '/33333333-3333-4333-8333-333333333333.png';
@@ -114,6 +118,31 @@ begin
   set local role authenticated;
   p_old := public.clear_avatar(v_cmd);
   if p_old is not null then raise exception 'FAIL: clearing an empty picture returned a path'; end if;
+  reset role;
+
+  ------------------------------------------------------------------ retired members (20261220120000)
+  -- picture set while approved, then retired by a trusted update (no JWT)
+  update public.profiles set avatar_path = p_ret where id = v_ret;
+  update public.profiles set status = 'retired' where id = v_ret;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_ret, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  -- cannot set or replace
+  begin perform public.set_own_avatar(v_ret || '/66666666-6666-4666-8666-666666666666.webp'); raise exception 'FAIL: retired member set a picture';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm <> 'not allowed' then raise exception 'FAIL: wrong error %', sqlerrm; end if; end;
+  -- cannot clear someone else's
+  begin perform public.clear_avatar(v_mem); raise exception 'FAIL: retired member cleared another picture';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm <> 'not allowed' then raise exception 'FAIL: wrong error %', sqlerrm; end if; end;
+  -- can clear their own and gets the path back
+  p_old := public.clear_avatar(v_ret);
+  if p_old is distinct from p_ret then raise exception 'FAIL: retired clear did not return the path (%)', p_old; end if;
+  select count(*) into n from public.profiles where id = v_ret and avatar_path is null;
+  if n <> 1 then raise exception 'FAIL: retired member picture not cleared'; end if;
+  reset role;
+  -- a pending account still cannot clear (nothing to clear, but the gate holds)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_pend, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin perform public.clear_avatar(v_pend); raise exception 'FAIL: pending account cleared';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm <> 'not allowed' then raise exception 'FAIL: wrong error %', sqlerrm; end if; end;
   reset role;
 
   ------------------------------------------------------------------ soft removal clears the picture and queues the object
@@ -227,6 +256,26 @@ begin
     delete from storage.objects where bucket_id = 'avatars' and name = p_pend;
     get diagnostics n = row_count;
     if n <> 1 then raise exception 'FAIL: Admin could not delete an object (%)', n; end if;
+    reset role;
+
+    -- a retired member reads avatars, deletes their own object (to finish clear_avatar), cannot upload
+    set local role postgres;
+    perform set_config('request.jwt.claims', '', true);
+    insert into storage.objects (bucket_id, name) values ('avatars', p_ret), ('avatars', p_mem);
+    perform set_config('storage.allow_delete_query', 'true', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', v_ret, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into n from storage.objects where bucket_id = 'avatars';
+    if n < 2 then raise exception 'FAIL: retired member cannot read avatar objects (%)', n; end if;
+    begin insert into storage.objects (bucket_id, name) values ('avatars', v_ret || '/99999999-9999-4999-8999-999999999999.webp');
+      raise exception 'FAIL: retired member uploaded an avatar';
+    exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+    delete from storage.objects where bucket_id = 'avatars' and name = p_mem;
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'FAIL: retired member deleted another member object'; end if;
+    delete from storage.objects where bucket_id = 'avatars' and name = p_ret;
+    get diagnostics n = row_count;
+    if n <> 1 then raise exception 'FAIL: retired member could not delete their own object (%)', n; end if;
     reset role;
 
     -- a removed member can no longer read or upload

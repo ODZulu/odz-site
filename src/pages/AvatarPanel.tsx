@@ -18,6 +18,8 @@ type Props = {
   isOwn: boolean
   /** edit_roster / Admin on someone else's page: remove only. */
   canRemoveOther: boolean
+  /** A retired member's own picture: remove only, no upload or replace. */
+  removeOwnOnly?: boolean
   onChange: () => void
 }
 
@@ -26,7 +28,7 @@ type Props = {
  * checked and cut to a square before upload, and removal and replacement delete the old object.
  * Everything is also enforced by the database and the bucket; this panel only decides what to offer.
  */
-export function AvatarPanel({ profileId, callsign, avatarPath, isOwn, canRemoveOther, onChange }: Props) {
+export function AvatarPanel({ profileId, callsign, avatarPath, isOwn, canRemoveOther, removeOwnOnly = false, onChange }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -35,6 +37,7 @@ export function AvatarPanel({ profileId, callsign, avatarPath, isOwn, canRemoveO
   const urls = useAvatarUrls([avatarPath], version)
 
   if (!isOwn && !canRemoveOther && !avatarPath) return null
+  const canUpload = isOwn && !removeOwnOnly
 
   async function choose(file: File | undefined) {
     if (!file || !supabase) return
@@ -86,7 +89,7 @@ export function AvatarPanel({ profileId, callsign, avatarPath, isOwn, canRemoveO
       <div className="odz-avatar-row">
         <Avatar name={callsign} src={avatarPath ? urls.get(avatarPath) : null} large />
         <div className="odz-stack">
-          {isOwn && (
+          {canUpload && (
             <>
               <input
                 ref={input}
@@ -100,11 +103,11 @@ export function AvatarPanel({ profileId, callsign, avatarPath, isOwn, canRemoveO
                   void choose(f)
                 }}
               />
-              <p className="odz-muted">Optional. JPEG, PNG or WebP, up to 2 MB. It is cut to a square. Other members see it.</p>
+              <p className="odz-muted">Optional. JPEG, PNG or WebP, up to 10 MB. It is cut to a small square before it is stored. Other members see it.</p>
             </>
           )}
           <div className="odz-row">
-            {isOwn && (
+            {canUpload && (
               <Button type="button" disabled={busy} onClick={() => input.current?.click()}>
                 {busy ? 'Working' : avatarPath ? 'Replace picture' : 'Upload picture'}
               </Button>
