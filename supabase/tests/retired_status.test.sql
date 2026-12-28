@@ -48,6 +48,8 @@ begin
   -- A service record entry, a designation pair, and rows a retired member must not read.
   insert into public.service_records (profile_id, doe) values (v_ogA, date '2016-01-01');
   insert into public.member_designations (profile_id, designation_id) values (v_ogA, d_treasurer), (v_ogA, d_shop);
+  -- MVA-370: a designation cannot be emptied, so Command holds both too.
+  insert into public.member_designations (profile_id, designation_id) values (v_cmd, d_treasurer), (v_cmd, d_shop);
   insert into public.member_private (profile_id, legal_name, dob, allergies, emergency_name, emergency_relationship, emergency_phone)
   values (v_mem, 'Fake Legal Name', date '1990-01-02', 'Fake allergy', 'Fake Contact', 'Friend', '555-010-0100');
   insert into public.events (title, event_type, starts_at, ends_at)

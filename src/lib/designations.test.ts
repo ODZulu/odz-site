@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { assignableTo, designationNamesFor, filterByDesignation, isVacant, type Designation, type MemberDesignation } from './designations'
+import { describe, expect, it, vi } from 'vitest'
+import { adminMessage } from './admin'
+import { assignableTo, designationNamesFor, filterByDesignation, holderLabel, isVacant, lastHolderMessage, logLastHolderRefusal, type Designation, type MemberDesignation } from './designations'
 
 const catalog: Designation[] = [
   { id: 'd1', name: 'Treasurer', description: '', capability_key: 'manage_treasury', office_seat: true, max_holders: 1 },
@@ -50,5 +51,31 @@ describe('assignableTo', () => {
   })
   it('offers the full catalog to a profile with no designations', () => {
     expect(assignableTo('p3', assignments, catalog)).toEqual(catalog)
+  })
+})
+
+describe('holderLabel', () => {
+  it('shows the count alone when there is no limit', () => {
+    expect(holderLabel(2, null)).toBe('2')
+    expect(holderLabel(1, 3)).toBe('1/3')
+  })
+})
+
+describe('last-holder refusal (MVA-370)', () => {
+  const error = { message: 'last_holder: PT Instructor, Treasurer' }
+
+  it('names the designations and says to assign a replacement', () => {
+    const text = 'PT Instructor, Treasurer must keep at least one holder. Assign a replacement first.'
+    expect(lastHolderMessage(error.message)).toBe(text)
+    expect(adminMessage(error)).toBe(text)
+    expect(lastHolderMessage('not_found')).toBeNull()
+  })
+
+  it('logs the refused attempt, and only that kind of error', async () => {
+    const rpc = vi.fn().mockResolvedValue({})
+    await logLastHolderRefusal({ rpc }, { message: 'not allowed' }, 'p1')
+    expect(rpc).not.toHaveBeenCalled()
+    await logLastHolderRefusal({ rpc }, error, 'p1')
+    expect(rpc).toHaveBeenLastCalledWith('log_designation_refusal', { p_profile: 'p1', p_names: ['PT Instructor', 'Treasurer'] })
   })
 })

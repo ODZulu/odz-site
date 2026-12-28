@@ -1,5 +1,5 @@
 -- Tier 1 database tests for MVA-220: designations (catalog, assign/revoke, capability union,
--- Command's automatic inheritance, eligibility, holder caps, audit, RLS).
+-- Command's automatic inheritance, eligibility, holders, audit, RLS). The holder rule itself is in pt_instructor_holders.test.sql.
 -- Plain SQL, one rolled-back transaction, fake data only.
 
 begin;
@@ -24,7 +24,7 @@ begin
 
   ------------------------------------------------------------------ seed catalog
   select count(*) into n from public.designations;
-  if n <> 5 then raise exception 'FAIL: expected 5 seeded designations (got %)', n; end if;
+  if n <> 6 then raise exception 'FAIL: expected 6 seeded designations (got %)', n; end if;
   select id into d_treasurer from public.designations where name = 'Treasurer';
   select id into d_quartermaster from public.designations where name = 'Quartermaster';
   select id into d_shop from public.designations where name = 'Shop Manager';
@@ -33,13 +33,13 @@ begin
   if d_treasurer is null or d_quartermaster is null or d_shop is null or d_xo is null or d_training is null then
     raise exception 'FAIL: missing a seeded designation (amendment: XO and Training Officer)';
   end if;
-  select count(*) into n from public.designations where office_seat and max_holders = 1
+  select count(*) into n from public.designations where office_seat and max_holders is null
     and name in ('Treasurer', 'Quartermaster', 'XO', 'Training Officer');
   if n <> 4 then raise exception 'FAIL: office seats should be Treasurer, Quartermaster, XO, Training Officer (got %)', n; end if;
-  select count(*) into n from public.designations where name = 'Shop Manager' and not office_seat and max_holders = 1;
-  if n <> 1 then raise exception 'FAIL: Shop Manager should be open to any tier, one holder'; end if;
+  select count(*) into n from public.designations where name = 'Shop Manager' and not office_seat and max_holders is null;
+  if n <> 1 then raise exception 'FAIL: Shop Manager should be open to any tier, uncapped'; end if;
   select count(*) into n from public.designations d join public.capabilities c on c.key = d.capability_key;
-  if n <> 5 then raise exception 'FAIL: every designation capability should exist in the catalog'; end if;
+  if n <> 6 then raise exception 'FAIL: every designation capability should exist in the catalog'; end if;
 
   ------------------------------------------------------------------ seed fake accounts
   insert into public.invites (code, tier_id)
@@ -147,14 +147,13 @@ begin
   select count(*) into n from public.member_designations where profile_id = v_og1;
   if n <> 2 then raise exception 'FAIL: one person should be able to hold two office seats (got %)', n; end if;
 
-  ------------------------------------------------------------------ holder cap and duplicate assignment
+  ------------------------------------------------------------------ a second holder, and duplicate assignment
   perform set_config('request.jwt.claims', json_build_object('sub', v_cmd, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  begin perform public.assign_designation(v_og2, d_treasurer); raise exception 'FAIL: Treasurer exceeded its holder cap';
-  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm <> 'designation_full' then raise exception 'FAIL: wrong error %', sqlerrm; end if; end;
+  perform public.assign_designation(v_og2, d_treasurer);
   begin perform public.assign_designation(v_og1, d_treasurer); raise exception 'FAIL: double-assigned the same designation';
   exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm <> 'already_assigned' then raise exception 'FAIL: wrong error %', sqlerrm; end if; end;
-  begin perform public.revoke_designation(v_og2, d_treasurer); raise exception 'FAIL: revoked a designation nobody held';
+  begin perform public.revoke_designation(v_og2, d_xo); raise exception 'FAIL: revoked a designation nobody held';
   exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm <> 'not_assigned' then raise exception 'FAIL: wrong error %', sqlerrm; end if; end;
   reset role;
 
@@ -168,11 +167,6 @@ begin
   if public.has_capability('manage_treasury') then raise exception 'FAIL: revoke should drop manage_treasury at once'; end if;
   if not public.has_capability('manage_inventory') then raise exception 'FAIL: revoking one seat should not touch the other'; end if;
   reset role;
-  -- The freed seat can be assigned to someone else.
-  perform set_config('request.jwt.claims', json_build_object('sub', v_cmd, 'role', 'authenticated')::text, true);
-  set local role authenticated;
-  perform public.assign_designation(v_og2, d_treasurer);
-  reset role;
 
   ------------------------------------------------------------------ audit log (who, whom, designation, when)
   select count(*) into n from public.designation_audit where callsign = 'Fake-Des-Og1' and designation_name = 'Treasurer' and action = 'assigned' and actor_id = v_cmd;
@@ -185,9 +179,10 @@ begin
   if n <> 1 then raise exception 'FAIL: designation_holders should list the current holder'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
   set local role authenticated;
+  perform public.assign_designation(v_og2, d_quartermaster);
   perform public.remove_member(v_og1, 'Fake removal for designation_holders check');
   reset role;
-  select count(*) into n from public.designation_holders(d_quartermaster);
+  select count(*) into n from public.designation_holders(d_quartermaster) where profile_id = v_og1;
   if n <> 0 then raise exception 'FAIL: designation_holders should exclude a soft-removed member (got %)', n; end if;
 
   ------------------------------------------------------------------ overview / Vacant: Admin, edit_roster, or any seat holder
@@ -219,7 +214,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_mem, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.designations;
-  if n <> 5 then raise exception 'FAIL: an approved member should read the designation catalog'; end if;
+  if n <> 6 then raise exception 'FAIL: an approved member should read the designation catalog'; end if;
   select count(*) into n from public.member_designations;
   if n = 0 then raise exception 'FAIL: an approved member should read current assignments (badges)'; end if;
   begin insert into public.member_designations (profile_id, designation_id) values (v_mem, d_shop); raise exception 'FAIL: direct insert into member_designations allowed';
