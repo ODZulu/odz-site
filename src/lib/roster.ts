@@ -11,6 +11,8 @@ export type RosterMember = {
   role_note: string | null
   bio: string | null
   joined_at: string | null
+  /** Object path in the private `avatars` bucket (MVA-212); null or absent means initials. */
+  avatar_path?: string | null
   tier: { name: string; rank: number } | null
 }
 

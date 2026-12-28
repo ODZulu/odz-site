@@ -5,6 +5,7 @@ import type { ServiceEntry } from '../lib/service'
 import { supabase } from '../lib/supabase'
 import { formatStampPhoenix } from '../lib/time'
 import { useLoad } from '../lib/useLoad'
+import { AvatarPanel } from './AvatarPanel'
 import { ChangePasswordPanel } from './ChangePasswordPanel'
 import { ServiceRecordPanel } from './ServiceRecordPanel'
 
@@ -17,6 +18,13 @@ export default function RetiredHome() {
   const { profile, session } = useAuth()
   const uid = session?.user.id
   const traffic = useLoad(() => loadTraffic(5))
+  // A retired member's picture stays on the Retired list; they can take it down (not upload a new one).
+  const own = useLoad<{ avatar_path: string | null } | null>(async () => {
+    if (!supabase || !uid) return null
+    const { data, error } = await supabase.from('profiles').select('avatar_path').eq('id', uid).maybeSingle()
+    if (error) throw new Error('own')
+    return data as { avatar_path: string | null } | null
+  }, [uid])
   const service = useLoad<{ doe: string | null; entries: ServiceEntry[] } | null>(async () => {
     if (!supabase || !uid) return null
     const [rec, hist] = await Promise.all([
@@ -42,6 +50,18 @@ export default function RetiredHome() {
           </p>
           <KeyValue items={[['Callsign', profile?.callsign ?? '-']]} />
         </Panel>
+
+        {uid && own.data?.avatar_path && (
+          <AvatarPanel
+            profileId={uid}
+            callsign={profile?.callsign ?? 'Me'}
+            avatarPath={own.data.avatar_path}
+            isOwn
+            removeOwnOnly
+            canRemoveOther={false}
+            onChange={() => void own.reload()}
+          />
+        )}
 
         <Panel title="Traffic" action={<ButtonLink to="/traffic" variant="sec" small>More</ButtonLink>}>
           {traffic.loading ? (

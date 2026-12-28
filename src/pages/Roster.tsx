@@ -8,6 +8,7 @@ import type { SeatCounts } from '../lib/seats'
 import { yearsOfService } from '../lib/service'
 import { supabase } from '../lib/supabase'
 import { formatPlainDate, formatStampPhoenix } from '../lib/time'
+import { useAvatarUrls } from '../lib/useAvatarUrls'
 import { useLoad } from '../lib/useLoad'
 
 type SeniorityRow = { profile_id: string; doe: string | null }
@@ -40,7 +41,7 @@ export async function loadDesignations(): Promise<{ catalog: Designation[]; assi
 export async function loadRetired(): Promise<RosterMember[]> {
   const { data, error } = await supabase!
     .from('profiles')
-    .select('id,callsign,display_name,role_note,bio,joined_at,tier:tiers(name,rank)')
+    .select('id,callsign,display_name,role_note,bio,joined_at,avatar_path,tier:tiers(name,rank)')
     .eq('status', 'retired')
     .not('callsign', 'is', null)
   if (error) throw new Error('retired')
@@ -51,7 +52,7 @@ export async function loadRetired(): Promise<RosterMember[]> {
 export async function loadRoster(): Promise<RosterMember[]> {
   const { data, error } = await supabase!
     .from('profiles')
-    .select('id,callsign,display_name,role_note,bio,joined_at,tier:tiers(name,rank)')
+    .select('id,callsign,display_name,role_note,bio,joined_at,avatar_path,tier:tiers(name,rank)')
     .eq('status', 'approved')
     .not('callsign', 'is', null)
   if (error) throw new Error('roster')
@@ -75,6 +76,7 @@ export default function Roster() {
   const designations = useLoad(loadDesignations)
   const catalog = designations.data?.catalog ?? []
   const assignments = designations.data?.assignments ?? []
+  const avatarUrls = useAvatarUrls([...(roster.data ?? []), ...(retired.data ?? [])].map((m) => m.avatar_path))
   const rows = filterByDesignation(filterRoster(roster.data ?? [], query), assignments, designationFilter || null)
   const doeFor = (profileId: string) => seniority.data?.records.find((r) => r.profile_id === profileId)?.doe ?? null
 
@@ -120,7 +122,7 @@ export default function Roster() {
                 kind: 'cs',
                 render: (r) => (
                   <Link to={`/roster/${encodeURIComponent(r.callsign)}`} className="odz-person">
-                    <Avatar name={r.callsign} />
+                    <Avatar name={r.callsign} src={r.avatar_path ? avatarUrls.get(r.avatar_path) : null} />
                     {r.callsign}
                   </Link>
                 ),
@@ -161,7 +163,7 @@ export default function Roster() {
                 kind: 'cs',
                 render: (r) => (
                   <Link to={`/roster/${encodeURIComponent(r.callsign)}`} className="odz-person">
-                    <Avatar name={r.callsign} />
+                    <Avatar name={r.callsign} src={r.avatar_path ? avatarUrls.get(r.avatar_path) : null} />
                     {r.callsign}
                   </Link>
                 ),

@@ -107,6 +107,10 @@
 .odz-avatar--sand { background: var(--tint-sand); color: var(--on-tint-sand); }
 .odz-avatar--steel { background: var(--tint-steel); color: var(--on-tint-steel); }
 .odz-avatar--clay { background: var(--tint-clay); color: var(--on-tint-clay); }
+.odz-avatar--lg { width: 5rem; height: 5rem; font-size: 1.5rem; }
+.odz-avatar--img { overflow: hidden; background: var(--tint-steel); }
+.odz-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.odz-avatar-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .odz-person { display: inline-flex; align-items: center; gap: .625rem; text-decoration: none; }
 .odz-notice { background: var(--tint-notice); border: 1px solid var(--notice-line); color: var(--on-tint-notice); border-radius: var(--radius-2); padding: .625rem .8125rem; }
 
