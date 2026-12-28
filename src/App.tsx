@@ -16,6 +16,9 @@ import PendingQueue from './pages/admin/Pending'
 import Tiers from './pages/admin/Tiers'
 import { Denied, Pending } from './pages/Holding'
 import Designations from './pages/Designations'
+import Fitness from './pages/Fitness'
+import FitnessChallenge from './pages/FitnessChallenge'
+import FitnessEventPage from './pages/FitnessEvent'
 import DocumentDetail from './pages/DocumentDetail'
 import DocumentEdit from './pages/DocumentEdit'
 import Documents from './pages/Documents'
@@ -95,6 +98,9 @@ export default function App() {
           <Route path="/roster" element={<Roster />} />
           <Route path="/roster/:callsign" element={<RosterDetail />} />
           <Route path="/designations" element={<Designations />} />
+          <Route path="/fitness" element={<Fitness />} />
+          <Route path="/fitness/:challengeId" element={<FitnessChallenge />} />
+          <Route path="/fitness/events/:eventId" element={<FitnessEventPage />} />
           <Route path="/motions" element={<Motions />} />
           <Route path="/opportunities" element={<Opportunities />} />
           <Route path="/motions/:id" element={<MotionDetail />} />
