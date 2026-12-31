@@ -6,10 +6,10 @@ test.skip(!hasBackend, 'needs a local Supabase stack (see docs/TESTING.md)')
 test.beforeEach(async () => {
   await resetInviteAttempts()
 })
-// Assignments are not scoped to a single test's users (the holder cap is global), so each test
-// starts from zero current holders rather than depending on what an earlier test revoked.
+// Holders are global, so each test starts from none. Deleting the accounts is the way to clear
+// them: the database refuses to delete a designation's last assignment (MVA-370).
 test.afterEach(async () => {
-  await admin().from('member_designations').delete().not('profile_id', 'is', null)
+  await cleanup()
 })
 test.afterAll(async () => {
   await cleanup()
@@ -30,6 +30,10 @@ test('Command assigns two designations to an Old Guard member, the roster shows 
   const target = await seedUser('member', 'des-target')
   const ogId = await tierId('Old Guard')
   expect((await admin().from('profiles').update({ tier_id: ogId }).eq('id', target.id)).error).toBeNull()
+
+  // A designation cannot be emptied (MVA-370), so Command holds the one revoked below too.
+  const qm = await admin().from('designations').select('id').eq('name', 'Quartermaster').single()
+  expect((await admin().from('member_designations').insert({ profile_id: cmd.id, designation_id: qm.data!.id })).error).toBeNull()
 
   await signIn(page, cmd)
   await memberPage(page, target)
@@ -61,7 +65,7 @@ test('Command assigns two designations to an Old Guard member, the roster shows 
   expect(rows.data).toHaveLength(1)
 })
 
-test('an office seat cannot go to a Member, and the holder cap is enforced with a clear message', async ({ page }) => {
+test('an office seat cannot go to a Member; two can hold one, and the last cannot be revoked', async ({ page }) => {
   const cmd = await seedUser('command', 'des-elig-cmd')
   const mem = await seedUser('member', 'des-elig-mem')
   const og1 = await seedUser('member', 'des-elig-og1')
@@ -73,19 +77,29 @@ test('an office seat cannot go to a Member, and the holder cap is enforced with 
 
   await signIn(page, cmd)
   await memberPage(page, mem)
-  await page.getByLabel('Assign a designation', { exact: false }).selectOption({ label: 'Treasurer' })
+  await page.getByLabel('Assign a designation', { exact: false }).selectOption({ label: 'PT Instructor' })
   await page.getByRole('button', { name: 'Assign' }).click()
   await expect(page.getByRole('alert')).toContainText('Command and Old Guard')
 
+  for (const u of [og1, og2]) {
+    await memberPage(page, u)
+    await page.getByLabel('Assign a designation', { exact: false }).selectOption({ label: 'PT Instructor' })
+    await page.getByRole('button', { name: 'Assign' }).click()
+    await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(1)
+  }
+
   await memberPage(page, og1)
-  await page.getByLabel('Assign a designation', { exact: false }).selectOption({ label: 'Treasurer' })
-  await page.getByRole('button', { name: 'Assign' }).click()
-  await expect(page.getByText('Treasurer', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Revoke' }).click()
+  await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(0)
 
   await memberPage(page, og2)
-  await page.getByLabel('Assign a designation', { exact: false }).selectOption({ label: 'Treasurer' })
-  await page.getByRole('button', { name: 'Assign' }).click()
-  await expect(page.getByRole('alert')).toContainText('maximum number of holders')
+  await page.getByRole('button', { name: 'Revoke' }).click()
+  await expect(page.getByRole('alert')).toContainText('PT Instructor must keep at least one holder')
+  await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(1)
+
+  await expect
+    .poll(async () => (await admin().from('designation_audit').select('id').eq('callsign', og2.callsign).eq('action', 'refused')).data?.length)
+    .toBe(1)
 })
 
 test('the Vacant list is visible to Old Guard, hidden from a plain Member, and Command inherits every designation capability unassigned', async ({ page }) => {
@@ -106,5 +120,5 @@ test('the Vacant list is visible to Old Guard, hidden from a plain Member, and C
 
   const asCmd = await asUser(cmd.email, cmd.password)
   const caps = await asCmd.rpc('my_capabilities')
-  expect(caps.data).toEqual(expect.arrayContaining(['manage_treasury', 'manage_inventory', 'manage_shop', 'hold_office_xo', 'hold_office_training']))
+  expect(caps.data).toEqual(expect.arrayContaining(['manage_treasury', 'manage_inventory', 'manage_shop', 'manage_fitness', 'hold_office_xo', 'hold_office_training']))
 })

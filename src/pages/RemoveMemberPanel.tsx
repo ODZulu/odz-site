@@ -4,6 +4,7 @@ import { Chip, ConfirmAction, Panel, Textarea } from '../components'
 import { counter } from '../lib/roster'
 import { REASON_MAX, removalBlock, removalMessage, validateReason, type RemovalTarget } from '../lib/removal'
 import { sweepRemovedAvatars } from '../lib/avatar'
+import { logLastHolderRefusal } from '../lib/designations'
 import { supabase } from '../lib/supabase'
 import { avatarCache } from '../lib/useAvatarUrls'
 
@@ -31,6 +32,7 @@ export function RemoveMemberPanel({ callsign, target, selfId, approvedAdmins }: 
     setError(null)
     const { error: err } = await supabase.rpc('remove_member', { p_profile: target.id, p_reason: reason.trim() })
     if (err) {
+      await logLastHolderRefusal(supabase, err, target.id)
       setError(removalMessage(err))
       return
     }

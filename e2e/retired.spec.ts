@@ -8,7 +8,6 @@ test.beforeEach(async () => {
 })
 // Seat tests count every Old Guard account, so each test starts from none of the previous test's accounts.
 test.afterEach(async () => {
-  await admin().from('member_designations').delete().not('profile_id', 'is', null)
   await cleanup()
   await openSeatCaps()
 })
@@ -105,6 +104,8 @@ test('retiring an Old Guard member frees the seat, lists their designations firs
   await makeOldGuard(og)
   const treasurer = await admin().from('designations').select('id').eq('name', 'Treasurer').single()
   expect((await admin().from('member_designations').insert({ profile_id: og.id, designation_id: treasurer.data!.id })).error).toBeNull()
+  // A designation cannot be emptied (MVA-370), so Command holds it too.
+  expect((await admin().from('member_designations').insert({ profile_id: cmd.id, designation_id: treasurer.data!.id })).error).toBeNull()
   // Command + this Old Guard member fill an Old Guard cap of 2.
   await setSeatCaps(2, 1)
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button, Chip, ConfirmAction, Panel, Select, Textarea } from '../components'
+import { logLastHolderRefusal } from '../lib/designations'
 import { counter } from '../lib/roster'
 import {
   isSeatFull,
@@ -46,6 +47,7 @@ export function RetireMemberPanel({ callsign, target, selfId, canEdit, isAdmin, 
     setError(null)
     const { error: err } = await supabase.rpc('retire_member', { p_profile: target.id, p_reason: reason.trim() || null })
     if (err) {
+      await logLastHolderRefusal(supabase, err, target.id)
       setError(retireMessage(err))
       return
     }

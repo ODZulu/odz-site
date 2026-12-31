@@ -57,7 +57,8 @@ begin
 
   -- History that must survive removal and reinstatement; a designation held at removal; authored content.
   insert into public.service_records (profile_id, doe) values (v_og, date '2015-05-05');
-  insert into public.member_designations (profile_id, designation_id) values (v_og, d_treasurer);
+  -- MVA-370: Command holds it too, so removing the Old Guard holder does not empty it.
+  insert into public.member_designations (profile_id, designation_id) values (v_og, d_treasurer), (v_cmd, d_treasurer);
   insert into public.traffic (title, body, created_by) values ('Fake Rin notice', 'Fake body', v_mem);
   insert into public.member_private (profile_id, legal_name, dob, allergies, emergency_name, emergency_relationship, emergency_phone)
   values (v_mem, 'Fake Legal Name', date '1990-01-02', 'Fake allergy', 'Fake Contact', 'Friend', '555-010-0100');
