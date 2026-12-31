@@ -3,7 +3,7 @@ import { NavLink } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
 import { visibleSections } from '../lib/admin'
 import { supabase } from '../lib/supabase'
-import { BadgeCheck, CalendarDays, FileText, Gavel, House, Landmark, LayoutDashboard, NotebookText, Radio, Settings, Target, Users, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarDays, Dumbbell, FileText, Gavel, House, Landmark, LayoutDashboard, NotebookText, Radio, Settings, Target, Users, type LucideIcon } from 'lucide-react'
 import { navItems } from '../nav'
 
 const ICONS: Record<string, LucideIcon> = {
@@ -11,6 +11,7 @@ const ICONS: Record<string, LucideIcon> = {
   '/roster': Users,
   '/calendar': CalendarDays,
   '/designations': BadgeCheck,
+  '/fitness': Dumbbell,
   '/motions': Gavel,
   '/opportunities': Target,
   '/minutes': NotebookText,
@@ -66,6 +67,7 @@ export function AppNav() {
       ))}
       {showDesignations && <Item to="/designations">DESIGNATIONS</Item>}
       {showDesignations && <Item to="/motions">MOTIONS</Item>}
+      {profile?.status === 'approved' && <Item to="/fitness">FITNESS</Item>}
       {can('read_opportunities') && <Item to="/opportunities">OPPORTUNITIES</Item>}
       {(can("read_minutes") || can("write_minutes")) && <Item to="/minutes">MINUTES</Item>}
       {(can("read_documents") || can("publish_documents")) && <Item to="/documents">DOCS</Item>}

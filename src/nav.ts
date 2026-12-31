@@ -13,6 +13,7 @@ const SECTION_LABELS: Record<string, string> = {
   roster: 'Roster',
   calendar: 'Calendar',
   designations: 'Designations',
+  fitness: 'Fitness',
   motions: 'Motions',
   opportunities: 'Opportunities',
   minutes: 'Minutes',
