@@ -9,6 +9,7 @@ import type { ServiceEntry } from '../lib/service'
 import { supabase } from '../lib/supabase'
 import { formatStampPhoenix } from '../lib/time'
 import { useLoad } from '../lib/useLoad'
+import { AvatarPanel } from './AvatarPanel'
 import { MemberDesignationsPanel } from './MemberDesignationsPanel'
 import { RemoveMemberPanel } from './RemoveMemberPanel'
 import { loadDesignations, loadRetired, loadRoster } from './Roster'
@@ -133,6 +134,14 @@ export default function RosterDetail() {
         {member.callsign}
       </h1>
       <div className="odz-stack">
+        <AvatarPanel
+          profileId={member.id}
+          callsign={member.callsign}
+          avatarPath={member.avatar_path ?? null}
+          isOwn={session?.user.id === member.id}
+          canRemoveOther={isAdmin || can('edit_roster')}
+          onChange={() => void roster.reload()}
+        />
         <Panel title="Profile">
           <KeyValue
             items={[

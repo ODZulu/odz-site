@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import { Button, Chip, Field, Panel, Select, Table } from '../../components'
 import { adminMessage } from '../../lib/admin'
+import { logLastHolderRefusal } from '../../lib/designations'
 import { supabase } from '../../lib/supabase'
 import { crossesSupportLine, supportMoveBlock, TIER_NOTE_MAX, validateTierNote, type TierFlags } from '../../lib/tiers'
 import { useLoad } from '../../lib/useLoad'
@@ -60,8 +61,10 @@ const myId = session?.user.id
       p_tier: move.to.id,
       p_note: move.note.trim(),
     })
-    if (err) setError(adminMessage(err))
-    else setMove(null)
+    if (err) {
+      await logLastHolderRefusal(supabase, err, move.id)
+      setError(adminMessage(err))
+    } else setMove(null)
     void members.reload()
   }
 
@@ -69,7 +72,10 @@ const myId = session?.user.id
     if (!supabase) return
     setError(null)
     const { error: err } = await supabase.from('profiles').update(patch).eq('id', id)
-    if (err) setError(adminMessage(err))
+    if (err) {
+      await logLastHolderRefusal(supabase, err, id)
+      setError(adminMessage(err))
+    }
     void members.reload()
   }
 

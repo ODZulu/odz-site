@@ -1,5 +1,5 @@
 import { Chip, Panel, Table } from '../components'
-import { isVacant } from '../lib/designations'
+import { holderLabel, isVacant } from '../lib/designations'
 import { supabase } from '../lib/supabase'
 import { useLoad } from '../lib/useLoad'
 
@@ -8,12 +8,12 @@ type OverviewRow = {
   name: string
   description: string
   office_seat: boolean
-  max_holders: number
+  max_holders: number | null
   holder_count: number
 }
 
 /**
- * The Vacant list (MVA-220): every designation, its holder count against its cap, and whether it
+ * The Vacant list (MVA-220): every designation, its holder count (against its cap, if it has one), and whether it
  * is vacant. Visible to Admin, edit_roster holders, and any seat holder (Old Guard or Command);
  * the database is the actual gate, this page just shows a quiet message to anyone else.
  */
@@ -43,7 +43,7 @@ export default function Designations() {
             columns={[
               { header: 'Designation', render: (r) => r.name },
               { header: 'Description', render: (r) => r.description },
-              { header: 'Holders', render: (r) => `${r.holder_count}/${r.max_holders}` },
+              { header: 'Holders', render: (r) => holderLabel(r.holder_count, r.max_holders) },
               { header: 'Status', render: (r) => (isVacant(r.holder_count) ? <Chip variant="pending">Vacant</Chip> : '') },
             ]}
           />

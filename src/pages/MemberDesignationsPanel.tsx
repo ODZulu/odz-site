@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Chip, Panel, Select } from '../components'
 import { adminMessage } from '../lib/admin'
-import { assignableTo, type Designation, type MemberDesignation } from '../lib/designations'
+import { assignableTo, logLastHolderRefusal, type Designation, type MemberDesignation } from '../lib/designations'
 import { supabase } from '../lib/supabase'
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 
 /**
  * A member's duty-role badges (MVA-220). Admin/Command (edit_roster) can assign or revoke; the
- * database enforces eligibility and the holder cap, so this only offers what might work.
+ * database enforces eligibility and the holder rules, so this only offers what might work.
  */
 export function MemberDesignationsPanel({ profileId, catalog, assignments, canEdit, onChange }: Props) {
   const held = catalog.filter((d) => assignments.some((a) => a.profile_id === profileId && a.designation_id === d.id))
@@ -39,6 +39,7 @@ export function MemberDesignationsPanel({ profileId, catalog, assignments, canEd
     setError(null)
     const { error: err } = await supabase.rpc('revoke_designation', { p_profile: profileId, p_designation: designationId })
     if (err) {
+      await logLastHolderRefusal(supabase, err, profileId)
       setError(adminMessage(err))
       return
     }

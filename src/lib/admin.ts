@@ -3,6 +3,7 @@
  * helpers let the screens explain a refusal before asking, and decide what to show.
  */
 
+import { lastHolderMessage } from './designations'
 import { fullMessage } from './seats'
 
 export const CONFIRM_WORD = 'PRIVATE'
@@ -135,8 +136,8 @@ const messages: Array<[needle: string, text: string]> = [
 /** Friendly text for a database refusal. Unknown errors get a generic line and nothing else. */
 export function adminMessage(error: { message?: string } | null | undefined): string {
   const m = error?.message ?? ''
-  const full = fullMessage(m)
-  if (full) return full
+  const special = fullMessage(m) ?? lastHolderMessage(m)
+  if (special) return special
   const hit = messages.find(([needle]) => m.includes(needle))
   return hit ? hit[1] : 'That change was refused.'
 }

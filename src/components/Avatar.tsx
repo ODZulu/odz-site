@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { cx } from './cx'
 
 const TINTS = ['sage', 'sand', 'steel', 'clay'] as const
@@ -16,11 +17,21 @@ export function tintOf(name: string): (typeof TINTS)[number] {
   return TINTS[h % TINTS.length]
 }
 
-/** Initials avatar for a list row. Decoration: the name is always written beside it, so it is hidden from assistive tech. */
-export function Avatar({ name }: { name: string }) {
+/**
+ * Avatar for a list row or a profile: the member's picture when `src` is given (a signed URL) and it
+ * loads, otherwise initials (MVA-212). Decoration: the name is always written beside it, so it is
+ * hidden from assistive tech and the picture carries no alt text.
+ */
+export function Avatar({ name, src, large }: { name: string; src?: string | null; large?: boolean }) {
+  const [broken, setBroken] = useState(false)
+  useEffect(() => setBroken(false), [src])
+  const showImage = !!src && !broken
   return (
-    <span className={cx('odz-avatar', `odz-avatar--${tintOf(name)}`)} aria-hidden="true">
-      {initialsOf(name)}
+    <span
+      className={cx('odz-avatar', `odz-avatar--${tintOf(name)}`, large && 'odz-avatar--lg', showImage && 'odz-avatar--img')}
+      aria-hidden="true"
+    >
+      {showImage ? <img src={src} alt="" onError={() => setBroken(true)} /> : initialsOf(name)}
     </span>
   )
 }

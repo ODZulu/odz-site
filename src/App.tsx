@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Gate } from './auth/Gate'
 import { AppShell, GateLayout, PublicFrame } from './components'
 import { useAuth } from './auth/AuthProvider'
 import { homeFor } from './lib/access'
 import Calendar from './pages/Calendar'
+import EventEditPage from './pages/EventEditPage'
+import EventPage from './pages/EventPage'
 import AgendaPage from './pages/AgendaPage'
 import AdminLayout from './pages/admin/AdminLayout'
 import Audit from './pages/admin/Audit'
@@ -13,6 +16,9 @@ import PendingQueue from './pages/admin/Pending'
 import Tiers from './pages/admin/Tiers'
 import { Denied, Pending } from './pages/Holding'
 import Designations from './pages/Designations'
+import Fitness from './pages/Fitness'
+import FitnessChallenge from './pages/FitnessChallenge'
+import FitnessEventPage from './pages/FitnessEvent'
 import DocumentDetail from './pages/DocumentDetail'
 import DocumentEdit from './pages/DocumentEdit'
 import Documents from './pages/Documents'
@@ -38,19 +44,11 @@ import RosterDetail from './pages/RosterDetail'
 import Setup from './pages/Setup'
 import Traffic from './pages/Traffic'
 
-/** The calendar is public: signed-in members get the full shell, everyone else the public frame. */
-function CalendarRoute() {
+/** The calendar and the event page are public: signed-in members get the full shell, everyone else the public frame. */
+function PublicOrShell({ children }: { children: ReactNode }) {
   const { access } = useAuth()
   if (access.loading) return null
-  return homeFor(access) === '/hq' ? (
-    <AppShell>
-      <Calendar />
-    </AppShell>
-  ) : (
-    <PublicFrame>
-      <Calendar />
-    </PublicFrame>
-  )
+  return homeFor(access) === '/hq' ? <AppShell>{children}</AppShell> : <PublicFrame>{children}</PublicFrame>
 }
 
 /**
@@ -61,7 +59,11 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="/calendar" element={<CalendarRoute />} />
+      <Route path="/calendar" element={<PublicOrShell><Calendar /></PublicOrShell>} />
+      <Route path="/events/new" element={<PublicOrShell><EventEditPage mode="new" /></PublicOrShell>} />
+      <Route path="/events/:eventId" element={<PublicOrShell><EventPage /></PublicOrShell>} />
+      <Route path="/events/:eventId/edit" element={<PublicOrShell><EventEditPage mode="edit" /></PublicOrShell>} />
+      <Route path="/events/:eventId/duplicate" element={<PublicOrShell><EventEditPage mode="duplicate" /></PublicOrShell>} />
       <Route element={<GateLayout />}>
         <Route path="/login" element={<Login />} />
         <Route path="/join/:code?" element={<Join />} />
@@ -96,6 +98,9 @@ export default function App() {
           <Route path="/roster" element={<Roster />} />
           <Route path="/roster/:callsign" element={<RosterDetail />} />
           <Route path="/designations" element={<Designations />} />
+          <Route path="/fitness" element={<Fitness />} />
+          <Route path="/fitness/:challengeId" element={<FitnessChallenge />} />
+          <Route path="/fitness/events/:eventId" element={<FitnessEventPage />} />
           <Route path="/motions" element={<Motions />} />
           <Route path="/opportunities" element={<Opportunities />} />
           <Route path="/motions/:id" element={<MotionDetail />} />
